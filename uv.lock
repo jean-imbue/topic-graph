@@ -35,6 +35,7 @@ members = [
     "oom-priority",
     "system-interface",
     "tk-command-parsing",
+    "topic-graph",
 ]
 overrides = [{ name = "openai", specifier = ">=2.20.0" }]
 
@@ -994,6 +995,7 @@ dependencies = [
     { name = "playwright" },
     { name = "tk-command-parsing" },
     { name = "tomlkit" },
+    { name = "topic-graph" },
 ]
 
 [package.dev-dependencies]
@@ -1024,6 +1026,7 @@ requires-dist = [
     { name = "playwright", specifier = "==1.58.0" },
     { name = "tk-command-parsing", editable = "libs/tk_command_parsing" },
     { name = "tomlkit", specifier = ">=0.12" },
+    { name = "topic-graph", editable = "libs/topic_graph" },
 ]
 
 [package.metadata.requires-dev]
@@ -6796,6 +6799,23 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c3/af/14b24e41977adb296d6bd1fb59402cf7d60ce364f90c890bd2ec65c43b5a/tomlkit-0.14.0.tar.gz", hash = "sha256:cf00efca415dbd57575befb1f6634c4f42d2d87dbba376128adb42c121b87064", size = 187167, upload-time = "2026-01-13T01:14:53.304Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b5/11/87d6d29fb5d237229d67973a6c9e06e048f01cf4994dee194ab0ea841814/tomlkit-0.14.0-py3-none-any.whl", hash = "sha256:592064ed85b40fa213469f81ac584f67a4f2992509a7c3ea2d632208623a3680", size = 39310, upload-time = "2026-01-13T01:14:51.965Z" },
+]
+
+[[package]]
+name = "topic-graph"
+version = "0.1.0"
+source = { editable = "libs/topic_graph" }
+dependencies = [
+    { name = "flask" },
+    { name = "flask-sock" },
+    { name = "werkzeug" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "flask", specifier = ">=3.0" },
+    { name = "flask-sock", specifier = ">=0.7" },
+    { name = "werkzeug", specifier = ">=3.0" },
 ]
 
 [[package]]

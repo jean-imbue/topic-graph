@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>visakanv — a topic constellation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/layout-base@2.0.1/layout-base.js"></script>
+<script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
+<script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
+<style>
+  :root {
+    --bg-0: #120e20;
+    --bg-1: #1a1330;
+    --ink: #ece7f5;
+    --ink-dim: #9d94b8;
+    --ink-faint: #6b6285;
+    --line: #2c2447;
+    --accent: #ffd166;
+    --panel: rgba(24, 18, 42, 0.92);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 800px at 20% -10%, #241a44 0%, transparent 55%),
+      radial-gradient(1000px 700px at 100% 110%, #2a1836 0%, transparent 50%),
+      var(--bg-0);
+    color: var(--ink);
+    font-family: "Inter", system-ui, sans-serif;
+    overflow: hidden;
+  }
+
+  /* ---- top bar ---- */
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: baseline; gap: 22px;
+    padding: 18px 26px 22px;
+    background: linear-gradient(180deg, rgba(18,14,32,0.92) 0%, rgba(18,14,32,0.0) 100%);
+    pointer-events: none;
+  }
+  header .brand { pointer-events: auto; }
+  .title {
+    font-family: "Fraunces", serif;
+    font-optical-sizing: auto;
+    font-weight: 900;
+    font-size: 30px;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    margin: 0;
+  }
+  .title .at { color: var(--ink-faint); font-weight: 400; }
+  .subtitle {
+    margin: 6px 0 0; font-size: 12.5px; color: var(--ink-dim);
+    font-family: "Space Mono", monospace; letter-spacing: 0.02em;
+  }
+  .search-wrap { margin-left: auto; pointer-events: auto; position: relative; }
+  #search {
+    width: 240px; background: rgba(20,15,36,0.85); border: 1px solid var(--line);
+    color: var(--ink); border-radius: 999px; padding: 9px 16px 9px 36px;
+    font-family: "Inter", sans-serif; font-size: 13px; outline: none;
+    transition: border-color .18s, box-shadow .18s;
+  }
+  #search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,209,102,0.15); }
+  .search-wrap::before {
+    content: "⌕"; position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+    color: var(--ink-faint); font-size: 15px; pointer-events: none;
+  }
+
+  /* ---- graph canvas ---- */
+  #cy { position: fixed; inset: 0; z-index: 1; }
+
+  /* ---- legend ---- */
+  #legend {
+    position: fixed; left: 20px; bottom: 18px; z-index: 15;
+    display: flex; flex-wrap: wrap; gap: 6px 14px; max-width: 46vw;
+    font-size: 11.5px; color: var(--ink-dim); font-family: "Space Mono", monospace;
+  }
+  #legend .item { display: flex; align-items: center; gap: 6px; cursor: pointer; opacity: .82; transition: opacity .15s; }
+  #legend .item:hover { opacity: 1; }
+  #legend .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  .hint {
+    position: fixed; right: 20px; bottom: 18px; z-index: 15;
+    font-size: 11.5px; color: var(--ink-faint); font-family: "Space Mono", monospace;
+  }
+
+  /* ---- loading ---- */
+  #loading {
+    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; gap: 14px;
+    background: var(--bg-0); transition: opacity .6s; color: var(--ink-dim);
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  .pulse {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { transform: scale(0.7); opacity: .5; } 50% { transform: scale(1.1); opacity: 1; } }
+
+  /* ---- drawer ---- */
+  #drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 92vw;
+    z-index: 25; background: var(--panel);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-left: 1px solid var(--line);
+    transform: translateX(100%); transition: transform .34s cubic-bezier(.4,.0,.1,1);
+    display: flex; flex-direction: column;
+    box-shadow: -30px 0 60px rgba(0,0,0,0.4);
+  }
+  #drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 22px 24px 16px; border-bottom: 1px solid var(--line); }
+  .drawer-eyebrow {
+    font-family: "Space Mono", monospace; font-size: 11px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-faint); margin: 0 0 8px;
+  }
+  .drawer-topic {
+    font-family: "Fraunces", serif; font-weight: 600; font-size: 27px;
+    margin: 0; line-height: 1.05; letter-spacing: -0.01em;
+  }
+  .drawer-topic .swatch {
+    display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+    margin-right: 10px; vertical-align: middle;
+  }
+  .drawer-stat { margin: 12px 0 0; font-family: "Space Mono", monospace; font-size: 12.5px; color: var(--ink-dim); }
+  .drawer-stat b { color: var(--accent); font-weight: 700; }
+  #drawer-close {
+    position: absolute; top: 18px; right: 18px; background: none; border: none;
+    color: var(--ink-faint); font-size: 22px; cursor: pointer; line-height: 1;
+    padding: 4px; transition: color .15s;
+  }
+  #drawer-close:hover { color: var(--ink); }
+  .tweet-list { overflow-y: auto; padding: 8px 18px 28px; flex: 1; }
+  .tweet {
+    display: block; text-decoration: none; color: inherit;
+    padding: 15px 16px; margin: 10px 0; border-radius: 14px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--line);
+    transition: border-color .16s, background .16s, transform .16s;
+  }
+  .tweet:hover { border-color: rgba(255,209,102,0.5); background: rgba(255,255,255,0.05); transform: translateY(-1px); }
+  .tweet-text { font-size: 14.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; }
+  .tweet-meta {
+    margin-top: 11px; display: flex; gap: 16px; align-items: center;
+    font-family: "Space Mono", monospace; font-size: 11.5px; color: var(--ink-faint);
+  }
+  .tweet-meta .likes { color: #ff8fab; }
+  .tweet-meta .rts { color: #64dfdf; }
+  .tweet-meta .open { margin-left: auto; color: var(--ink-dim); }
+  .tweet:hover .tweet-meta .open { color: var(--accent); }
+  .load-more {
+    display: block; width: 100%; margin: 8px 0 0; padding: 11px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--line);
+    color: var(--ink-dim); border-radius: 12px; cursor: pointer;
+    font-family: "Space Mono", monospace; font-size: 12px; transition: all .15s;
+  }
+  .load-more:hover { border-color: var(--accent); color: var(--ink); }
+  .empty { color: var(--ink-faint); font-size: 13px; padding: 30px 4px; text-align: center; }
+
+  @media (max-width: 560px) {
+    #legend { max-width: 90vw; }
+    .subtitle { display: none; }
+    #search { width: 150px; }
+  }
+</style>
+</head>
+<body>
+  <div id="loading"><div class="pulse"></div><div>drawing the constellation…</div></div>
+
+  <header>
+    <div class="brand">
+      <h1 class="title"><span class="at">@</span>visakanv</h1>
+      <p class="subtitle" id="subtitle">a topic constellation</p>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="find a topic…" autocomplete="off" spellcheck="false" />
+    </div>
+  </header>
+
+  <div id="cy"></div>
+  <div id="legend"></div>
+  <div class="hint">click a topic · drag to pan · scroll to zoom</div>
+
+  <aside id="drawer">
+    <div class="drawer-head">
+      <button id="drawer-close" aria-label="Close">×</button>
+      <p class="drawer-eyebrow">Topic</p>
+      <h2 class="drawer-topic" id="drawer-topic"></h2>
+      <p class="drawer-stat" id="drawer-stat"></p>
+    </div>
+    <div class="tweet-list" id="tweet-list"></div>
+  </aside>
+
+<script>
+const PALETTE = [
+  "#ff6b6b","#ffd166","#06d6a0","#4cc9f0","#b892ff",
+  "#ff8fab","#b5e48c","#ff9e6d","#64dfdf","#c8b6ff",
+  "#f4a261","#90e0ef"
+];
+const clusterColor = (c) => PALETTE[c % PALETTE.length];
+
+let cy, GRAPH, current = { topic: null, offset: 0 };
+
+async function boot() {
+  const res = await fetch("api/graph");
+  GRAPH = await res.json();
+  if (!GRAPH.nodes || !GRAPH.nodes.length) {
+    document.getElementById("loading").innerHTML =
+      '<div class="empty">The constellation is still being built.<br>Check back in a moment.</div>';
+    return;
+  }
+  const m = GRAPH.meta || {};
+  document.getElementById("subtitle").textContent =
+    `${(m.total_tweets||0).toLocaleString()} tweets · ${m.num_topics} topics · via the Community Archive`;
+
+  const sizes = GRAPH.nodes.map(n => n.size);
+  const minS = Math.min(...sizes), maxS = Math.max(...sizes);
+  const radius = (s) => {
+    const t = (Math.sqrt(s) - Math.sqrt(minS)) / (Math.sqrt(maxS) - Math.sqrt(minS) || 1);
+    return 16 + t * 56;
+  };
+  const weights = GRAPH.edges.map(e => e.weight);
+  const maxW = Math.max(...weights, 1);
+
+  const elements = [];
+  for (const n of GRAPH.nodes) {
+    elements.push({ data: {
+      id: n.id, label: n.label, color: clusterColor(n.community),
+      r: radius(n.size), size: n.size, community: n.community
+    }, position: { x: n.x, y: n.y } });
+  }
+  for (const e of GRAPH.edges) {
+    elements.push({ data: {
+      id: `${e.source}__${e.target}`, source: e.source, target: e.target,
+      w: 0.6 + Math.sqrt(e.weight / maxW) * 6, norm: e.weight / maxW
+    }});
+  }
+
+  if (window.cytoscapeFcose) cytoscape.use(window.cytoscapeFcose);
+  const layout = window.cytoscapeFcose ? {
+    name: "fcose", quality: "proof", animate: false, randomize: true,
+    fit: true, padding: 80, nodeRepulsion: 22000, nodeSeparation: 230,
+    idealEdgeLength: (e) => 85 + (1 - e.data("norm")) * 165,
+    edgeElasticity: 0.2, gravity: 0.12, gravityRange: 3.6,
+    numIter: 4000, packComponents: true, nodeDimensionsIncludeLabels: true,
+  } : { name: "preset" };
+
+  cy = cytoscape({
+    container: document.getElementById("cy"),
+    elements,
+    layout,
+    minZoom: 0.15, maxZoom: 3.5,
+    style: [
+      { selector: "node", style: {
+        "background-color": "data(color)",
+        "width": "data(r)", "height": "data(r)",
+        "label": "data(label)",
+        "color": "#f3eefb",
+        "font-family": "Inter, sans-serif",
+        "font-size": (ele) => Math.max(11, ele.data("r") * 0.34),
+        "font-weight": 600,
+        "text-valign": "center", "text-halign": "center",
+        "text-outline-color": "#120e20", "text-outline-width": 2.4,
+        "text-max-width": (ele) => ele.data("r") * 2.6,
+        "text-wrap": "wrap",
+        "border-width": 0,
+        "underlay-color": "data(color)", "underlay-padding": 10, "underlay-opacity": 0,
+        "underlay-shape": "ellipse",
+        "transition-property": "underlay-opacity, underlay-padding, opacity",
+        "transition-duration": "0.15s",
+        "min-zoomed-font-size": 7
+      }},
+      { selector: "edge", style: {
+        "width": "data(w)",
+        "line-color": "#5a4d86", "opacity": 0.22,
+        "curve-style": "straight"
+      }},
+      { selector: "node:selected", style: {
+        "underlay-opacity": 0.6, "underlay-padding": 16,
+        "border-width": 2, "border-color": "#fff"
+      }},
+      { selector: ".faded", style: { "opacity": 0.12 } },
+      { selector: ".hl-node", style: { "underlay-opacity": 0.5, "underlay-padding": 12 } },
+      { selector: ".hl-edge", style: { "opacity": 0.7, "line-color": "data(color)" } },
+    ]
+  });
+
+  cy.on("tap", "node", (evt) => selectTopic(evt.target.id()));
+  cy.on("tap", (evt) => { if (evt.target === cy) closeDrawer(); });
+  cy.on("mouseover", "node", (e) => { document.body.style.cursor = "pointer"; e.target.addClass("hl-node"); });
+  cy.on("mouseout", "node", (e) => { document.body.style.cursor = "default"; if (!e.target.selected()) e.target.removeClass("hl-node"); });
+
+  cy.ready(() => {
+    cy.fit(undefined, 60);
+    setTimeout(() => document.getElementById("loading").classList.add("hidden"), 250);
+  });
+
+  buildLegend();
+}
+
+function buildLegend() {
+  const names = {};
+  GRAPH.nodes.forEach(n => {
+    (names[n.community] = names[n.community] || []).push([n.label, n.size]);
+  });
+  const legend = document.getElementById("legend");
+  Object.keys(names).sort((a,b)=>a-b).forEach(c => {
+    const top = names[c].sort((a,b)=>b[1]-a[1])[0][0];
+    const div = document.createElement("div");
+    div.className = "item";
+    div.innerHTML = `<span class="dot" style="background:${clusterColor(+c)}"></span>${top}`;
+    div.onclick = () => focusCommunity(+c);
+    legend.appendChild(div);
+  });
+}
+
+function focusCommunity(c) {
+  const nodes = cy.nodes().filter(n => n.data("community") === c);
+  cy.elements().addClass("faded");
+  nodes.removeClass("faded"); nodes.connectedEdges().removeClass("faded");
+  cy.animate({ fit: { eles: nodes, padding: 90 } }, { duration: 400 });
+}
+
+function highlight(node) {
+  const nbr = node.closedNeighborhood();
+  cy.elements().addClass("faded");
+  nbr.removeClass("faded");
+  node.addClass("hl-node");
+  node.connectedEdges().forEach(e => { e.data("color", node.data("color")); e.addClass("hl-edge"); });
+}
+
+async function selectTopic(topic) {
+  const node = cy.getElementById(topic);
+  cy.elements().unselect();
+  node.select();
+  highlight(node);
+  cy.animate({ center: { eles: node }, zoom: Math.max(cy.zoom(), 0.9) }, { duration: 350 });
+
+  current = { topic, offset: 0 };
+  const drawer = document.getElementById("drawer");
+  drawer.classList.add("open");
+  document.getElementById("drawer-topic").innerHTML =
+    `<span class="swatch" style="background:${node.data("color")}"></span>${topic}`;
+  document.getElementById("tweet-list").innerHTML = '<div class="empty">loading tweets…</div>';
+  document.getElementById("drawer-stat").textContent = "";
+  await loadTweets(true);
+}
+
+async function loadTweets(fresh) {
+  const res = await fetch(`api/topic/${encodeURIComponent(current.topic)}?limit=40&offset=${current.offset}`);
+  const data = await res.json();
+  const list = document.getElementById("tweet-list");
+  if (fresh) list.innerHTML = "";
+  document.querySelector(".load-more")?.remove();
+
+  if (fresh && (!data.tweets || !data.tweets.length)) {
+    list.innerHTML = '<div class="empty">No tweets found for this topic.</div>';
+    return;
+  }
+  document.getElementById("drawer-stat").innerHTML =
+    `<b>${data.total.toLocaleString()}</b> tweets mention this`;
+
+  for (const t of data.tweets) {
+    const a = document.createElement("a");
+    a.className = "tweet"; a.href = t.url; a.target = "_blank"; a.rel = "noopener";
+    const date = new Date(t.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    a.innerHTML =
+      `<div class="tweet-text"></div>
+       <div class="tweet-meta">
+         <span class="likes">♥ ${t.favorite_count.toLocaleString()}</span>
+         <span class="rts">⟲ ${t.retweet_count.toLocaleString()}</span>
+         <span>${date}</span>
+         <span class="open">open on X →</span>
+       </div>`;
+    a.querySelector(".tweet-text").textContent = t.text;
+    list.appendChild(a);
+  }
+  current.offset += data.tweets.length;
+  if (current.offset < data.total) {
+    const btn = document.createElement("button");
+    btn.className = "load-more";
+    btn.textContent = `load more (${(data.total - current.offset).toLocaleString()} left)`;
+    btn.onclick = () => loadTweets(false);
+    list.appendChild(btn);
+  }
+}
+
+function closeDrawer() {
+  document.getElementById("drawer").classList.remove("open");
+  cy.elements().removeClass("faded hl-node hl-edge");
+  cy.elements().unselect();
+}
+document.getElementById("drawer-close").onclick = closeDrawer;
+
+// search
+const search = document.getElementById("search");
+search.addEventListener("input", () => {
+  const q = search.value.trim().toLowerCase();
+  if (!cy) return;
+  if (!q) { cy.elements().removeClass("faded"); return; }
+  const matches = cy.nodes().filter(n => n.id().toLowerCase().includes(q));
+  cy.elements().addClass("faded");
+  matches.removeClass("faded");
+  matches.connectedEdges().removeClass("faded");
+});
+search.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const q = search.value.trim().toLowerCase();
+  const match = cy.nodes().filter(n => n.id().toLowerCase().includes(q))[0];
+  if (match) selectTopic(match.id());
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+boot();
+</script>
+</body>
+</html>
